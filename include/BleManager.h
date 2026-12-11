@@ -4,12 +4,11 @@
 void bleInit();
 void bleUpdate();
 
+void bleStartAdvertisingWindow();
+void bleStopAdvertising();
+bool isBleAdvertising();
 bool isBleConnected();
 bool isBleSyncing();
 void performBleSync();
 
-int getImplantNum();
-void setImplantNum(int num);
-int getReaderNum();
-void setReaderNum(int num);
 void updateIdentityCharacteristic();

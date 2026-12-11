@@ -1,7 +1,7 @@
-#pragma once 
+#pragma once
 #include <Arduino.h>
 
-void generateReadings(int amount, int daysSpan, int mode);
+float generateSingleReading(int mode = 1);
 void clearQueue();
 int getQueueCount();
 String getReading(int index);

@@ -1,29 +1,33 @@
 #include "BleManager.h"
 #include "Config.h"
 #include "Telemetry.h"
+#include "Sound.h"
 
 #include <BLEDevice.h>
 #include <BLEUtils.h>
 #include <BLEServer.h>
 #include <BLE2902.h>
 
+static BLEServer *pServer = nullptr;
 static BLECharacteristic *pIdentityChar = nullptr;
 static BLECharacteristic *pDataTxCharacteristic = nullptr;
 
 static bool deviceConnected = false;
-static bool oldDeviceConnected = false;
+static bool isAdvertising = false;
 static bool isSyncing = false;
 
 static int implantNum = 4;
 static int readerNum = 4;
 
 class MyServerCallbacks : public BLEServerCallbacks {
-  void onConnect(BLEServer* pServer, esp_ble_gatts_cb_param_t *param) override {
+  void onConnect(BLEServer* pSrv) override {
     deviceConnected = true;
-    pServer->updateConnParams(param->connect.remote_bda, 186, 192, 0, 200);
+    isAdvertising = false;
+    Serial.println("BLE Client Connected");
   }
-  void onDisconnect(BLEServer* pServer) override {
+  void onDisconnect(BLEServer* pSrv) override {
     deviceConnected = false;
+    Serial.println("BLE Client Disconnected");
   }
 };
 
@@ -50,12 +54,11 @@ void updateIdentityCharacteristic() {
   if (pIdentityChar != nullptr) {
     pIdentityChar->setValue(identityString.c_str());
   }
-  Serial.println("Updated BLE Identity: " + identityString);
 }
 
 void bleInit() {
   BLEDevice::init(DEVICE_NAME);
-  BLEServer *pServer = BLEDevice::createServer();
+  pServer = BLEDevice::createServer();
   pServer->setCallbacks(new MyServerCallbacks());
   BLEService *pService = pServer->createService(SERVICE_UUID);
 
@@ -78,22 +81,41 @@ void bleInit() {
   pDataTxCharacteristic->addDescriptor(new BLE2902());
 
   pService->start();
+
   BLEAdvertising *pAdvertising = BLEDevice::getAdvertising();
   pAdvertising->addServiceUUID(SERVICE_UUID);
   pAdvertising->setScanResponse(true);
   pAdvertising->setMinPreferred(0x06);
-  BLEDevice::startAdvertising();
+  // Note: Advertising stays OFF at boot until the 10s post-measurement window
+}
+
+void bleStartAdvertisingWindow() {
+  if (!deviceConnected && !isAdvertising) {
+    BLEDevice::startAdvertising();
+    isAdvertising = true;
+    Serial.println("BLE Advertising started (10s window)...");
+  }
+}
+
+void bleStopAdvertising() {
+  if (isAdvertising) {
+    BLEDevice::stopAdvertising();
+    isAdvertising = false;
+    Serial.println("BLE Advertising stopped.");
+  }
+  if (deviceConnected && pServer != nullptr) {
+    pServer->disconnect(pServer->getConnId());
+    deviceConnected = false;
+  }
+  isSyncing = false;
 }
 
 void bleUpdate() {
-  if (!deviceConnected && oldDeviceConnected) {
-    delay(500);
-    BLEDevice::startAdvertising();
-    oldDeviceConnected = deviceConnected;
-  }
-  if (deviceConnected && !oldDeviceConnected) {
-    oldDeviceConnected = deviceConnected;
-  }
+  // Handled explicitly via bleStartAdvertisingWindow() / bleStopAdvertising()
+}
+
+bool isBleAdvertising() {
+  return isAdvertising;
 }
 
 bool isBleConnected() {
@@ -110,30 +132,17 @@ void performBleSync() {
     String payload = getReading(i);
     pDataTxCharacteristic->setValue(payload.c_str());
     pDataTxCharacteristic->notify();
-    delay(30);
+
+    playSyncTick();
+    delay(45);
   }
 
   String eofMarker = "END_OF_SYNC";
   pDataTxCharacteristic->setValue(eofMarker.c_str());
   pDataTxCharacteristic->notify();
 
+  playSyncDone();
   clearQueue();
   isSyncing = false;
-  delay(1000);
-}
-
-int getImplantNum() {
-  return implantNum;
-}
-
-void setImplantNum(int num) {
-  implantNum = num;
-}
-
-int getReaderNum() {
-  return readerNum;
-}
-
-void setReaderNum(int num) {
-  readerNum = num;
+  delay(500);
 }

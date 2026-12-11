@@ -1,6 +1,7 @@
 #include "DisplayUI.h"
 #include "Config.h"
 #include "Logos.h"
+#include "Sound.h"
 #include "Telemetry.h"
 #include "BleManager.h"
 
@@ -9,23 +10,125 @@
 
 static U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, /* reset=*/ U8X8_PIN_NONE);
 
-// Menu State Machine
-static int currentSelection = 0;
-static int uiState = 0; // 0 = Main Menu, 1 = Edit Implant, 2 = Edit Reader
+enum ReaderState {
+  STATE_IDLE,
+  STATE_SELF_TEST,
+  STATE_WAIT_MEASURE,
+  STATE_MEASURING,
+  STATE_SHOW_RESULT,
+  STATE_SHOW_ERROR,
+  STATE_BLE_SYNC
+};
 
-// Scrolling & Hold State
-static unsigned long lastScrollTime = 0;
-static unsigned long axisHoldStart = 0;
+enum NetworkIconState {
+  NET_OFF,
+  NET_ADVERTISING,
+  NET_CONNECTED
+};
 
-// Button Debounce State
-static int lastButtonState = HIGH;
-static int currentButtonState = HIGH;
-static unsigned long lastButtonDebounceTime = 0;
+static ReaderState currentState = STATE_IDLE;
+static unsigned long stateStartTime = 0;
 
-static void playStartupPip() {
-  tone(PIN_BUZZER, 2200, 50);
-  delay(60);
-  noTone(PIN_BUZZER);
+// Button tracking
+static int lastRawButton = HIGH;
+static int debouncedButton = HIGH;
+static unsigned long lastDebounceTime = 0;
+static unsigned long pressStartTime = 0;
+static bool longPressTriggered = false;
+
+// Measurement & animation timers
+static float lastMeasuredIop = 0.0f;
+static unsigned long lastTickTime = 0;
+static bool blinkToggle = false;
+
+// --- 7-Segment Drawing Helpers ---
+// Bitmask order: 0b0gfedcba
+static uint8_t getSegmentMask(char ch) {
+  switch (ch) {
+    case '0': return 0b00111111;
+    case '1': return 0b00000110;
+    case '2': return 0b01011011;
+    case '3': return 0b01001111;
+    case '4': return 0b01100110;
+    case '5': return 0b01101101;
+    case '6': return 0b01111101;
+    case '7': return 0b00000111;
+    case '8': return 0b01111111;
+    case '9': return 0b01101111;
+    case 'E': return 0b01111001;
+    default:  return 0b00000000; // Blank
+  }
+}
+
+static void drawSevenSegDigit(int x, int y, char ch, bool showDot) {
+  const int w = 25; // Digit width
+  const int h = 42; // Digit height
+  const int t = 4;  // Segment thickness
+  uint8_t mask = getSegmentMask(ch);
+
+  if (mask & (1 << 0)) u8g2.drawBox(x + 3, y, w - 6, t);                   // a (top)
+  if (mask & (1 << 1)) u8g2.drawBox(x + w - t, y + 3, t, h / 2 - 4);       // b (top-right)
+  if (mask & (1 << 2)) u8g2.drawBox(x + w - t, y + h / 2 + 1, t, h / 2 - 4); // c (bottom-right)
+  if (mask & (1 << 3)) u8g2.drawBox(x + 3, y + h - t, w - 6, t);           // d (bottom)
+  if (mask & (1 << 4)) u8g2.drawBox(x, y + h / 2 + 1, t, h / 2 - 4);       // e (bottom-left)
+  if (mask & (1 << 5)) u8g2.drawBox(x, y + 3, t, h / 2 - 4);               // f (top-left)
+  if (mask & (1 << 6)) u8g2.drawBox(x + 3, y + h / 2 - t / 2, w - 6, t);   // g (middle)
+
+  if (showDot) {
+    u8g2.drawBox(x + w + 2, y + h - t, t, t); // Decimal point to bottom-right of digit
+  }
+}
+
+static void drawThreeDigitDisplay(char d1, bool dp1, char d2, bool dp2, char d3, bool dp3) {
+  drawSevenSegDigit(14, 19, d1, dp1);
+  drawSevenSegDigit(50, 19, d2, dp2);
+  drawSevenSegDigit(86, 19, d3, dp3);
+}
+
+// --- Top-Right Status Icons ---
+static void drawStatusBar(NetworkIconState netState) {
+  // 1. Battery Icon (Top-Right: x=108..126, y=2..11)
+  u8g2.drawFrame(108, 2, 16, 9);
+  u8g2.drawBox(124, 4, 2, 5);   // Battery positive terminal
+  u8g2.drawBox(110, 4, 10, 5);  // ~80% charge fill
+
+  // 2. Network / Signal Icon (Left of Battery: x=90..103, y=2..11)
+  bool drawBars = true;
+  if (netState == NET_ADVERTISING) {
+    drawBars = ((millis() / 300) % 2 == 0); // Blink while advertising
+  }
+
+  if (drawBars) {
+    // 3 ascending signal bars
+    u8g2.drawBox(91, 8, 2, 3);
+    u8g2.drawBox(95, 5, 2, 6);
+    u8g2.drawBox(99, 2, 2, 9);
+  }
+
+  if (netState == NET_OFF) {
+    // Diagonal slash indicating network is OFF
+    u8g2.drawLine(90, 11, 102, 2);
+  }
+}
+
+static void enterState(ReaderState nextState) {
+  currentState = nextState;
+  stateStartTime = millis();
+  lastTickTime = 0;
+  blinkToggle = true;
+
+  if (nextState == STATE_IDLE) {
+    bleStopAdvertising();
+  } else if (nextState == STATE_SELF_TEST) {
+    playOkSound();
+  } else if (nextState == STATE_SHOW_RESULT) {
+    lastMeasuredIop = generateSingleReading(1);
+    playResultSound();
+  } else if (nextState == STATE_SHOW_ERROR) {
+    playErrorSound();
+  } else if (nextState == STATE_BLE_SYNC) {
+    bleStartAdvertisingWindow();
+  }
 }
 
 void uiInit() {
@@ -33,169 +136,165 @@ void uiInit() {
   pinMode(PIN_VRX, INPUT);
   pinMode(PIN_VRY, INPUT);
   pinMode(PIN_SW, INPUT_PULLUP);
-  pinMode(PIN_BUZZER, OUTPUT);
 
+  soundInit();
   playStartupPip();
 
-  // 1. Show G-Metrics Logo
+  // Boot splash logos
   u8g2.clearBuffer();
   u8g2.drawXBMP(0, 0, 128, 64, g_metrics_logo);
   u8g2.sendBuffer();
-  delay(2000);
+  delay(1500);
 
-  // 2. Show Second Logo
   u8g2.clearBuffer();
   u8g2.drawXBMP(0, 0, 128, 64, epd_bitmap_logo);
   u8g2.sendBuffer();
-  delay(2000);
+  delay(1500);
 
-  // 3. Clear Screen before entering Menu
-  u8g2.clearBuffer();
-  u8g2.sendBuffer();
-}
-
-void uiShowSyncScreen() {
-  u8g2.clearBuffer();
-  u8g2.setFont(u8g2_font_6x10_tf);
-  u8g2.drawStr(10, 30, "SYNCING DATA...");
-  u8g2.sendBuffer();
+  enterState(STATE_IDLE);
 }
 
 void uiUpdate() {
-  int axis_val = analogRead(PIN_VRX);
-  int raw_sw_val = digitalRead(PIN_SW);
+  unsigned long now = millis();
+  int rawSw = digitalRead(PIN_SW);
 
-  // 1. Joystick Vertical Scrolling (Blocked while button is pressed)
-  bool inDeadzone = (axis_val >= JOY_LOW_THRESHOLD && axis_val <= JOY_HIGH_THRESHOLD);
+  // --- 1. Button Debounce & Edge Detection ---
+  if (rawSw != lastRawButton) {
+    lastDebounceTime = now;
+  }
+  lastRawButton = rawSw;
 
-  if (raw_sw_val == LOW || inDeadzone) {
-    // Button is pressed (which pulls VRX to 0) OR stick is resting in center:
-    // Reset timers so clicking never causes a phantom scroll.
-    axisHoldStart = 0;
-    if (inDeadzone && raw_sw_val == HIGH) {
-      lastScrollTime = 0;
-    }
-  } else {
-    if (axisHoldStart == 0) {
-      axisHoldStart = millis();
-    }
-
-    // Only scroll after stick stays tilted for JOY_HOLD_MS (35ms)
-    if ((millis() - axisHoldStart >= JOY_HOLD_MS) &&
-        (millis() - lastScrollTime > SCROLL_DELAY_MS)) {
-      
-      if (axis_val > JOY_HIGH_THRESHOLD) {
-        // Move UP (4095)
-        if (uiState == 0) {
-          currentSelection--;
-          if (currentSelection < 0) currentSelection = TOTAL_MENU_OPTIONS - 1;
-        } else if (uiState == 1) {
-          int val = getImplantNum() + 1;
-          setImplantNum(val > 999 ? 0 : val);
-        } else if (uiState == 2) {
-          int val = getReaderNum() + 1;
-          setReaderNum(val > 999 ? 0 : val);
-        }
-        lastScrollTime = millis();
-      } else if (axis_val < JOY_LOW_THRESHOLD) {
-        // Move DOWN (0)
-        if (uiState == 0) {
-          currentSelection++;
-          if (currentSelection >= TOTAL_MENU_OPTIONS) currentSelection = 0;
-        } else if (uiState == 1) {
-          int val = getImplantNum() - 1;
-          setImplantNum(val < 0 ? 999 : val);
-        } else if (uiState == 2) {
-          int val = getReaderNum() - 1;
-          setReaderNum(val < 0 ? 999 : val);
-        }
-        lastScrollTime = millis();
+  bool newPressEvent = false;
+  if ((now - lastDebounceTime) > BUTTON_DEBOUNCE_MS) {
+    if (rawSw != debouncedButton) {
+      debouncedButton = rawSw;
+      if (debouncedButton == LOW) {
+        newPressEvent = true;
+        pressStartTime = now;
+        longPressTriggered = false;
       }
     }
   }
 
-  // 2. Joystick Button Click (State-Change Debounced)
-  if (raw_sw_val != lastButtonState) {
-    lastButtonDebounceTime = millis();
-  }
-
-  if ((millis() - lastButtonDebounceTime) > BUTTON_DEBOUNCE_MS) {
-    if (raw_sw_val != currentButtonState) {
-      currentButtonState = raw_sw_val;
-
-      if (currentButtonState == LOW) {
-        if (uiState == 0) {
-          if (currentSelection == 0) generateReadings(14, 7, 0);
-          if (currentSelection == 1) generateReadings(14, 7, 1);
-          if (currentSelection == 2) generateReadings(14, 7, 2);
-          if (currentSelection == 3) clearQueue();
-          if (currentSelection == 4) uiState = 1;
-          if (currentSelection == 5) uiState = 2;
-        } else if (uiState == 1 || uiState == 2) {
-          updateIdentityCharacteristic();
-          uiState = 0;
-        }
-      }
+  // Track whether button has been held > 5 seconds since initial press
+  if (debouncedButton == LOW && !longPressTriggered) {
+    if ((now - pressStartTime) >= LONG_PRESS_ERROR_MS) {
+      longPressTriggered = true;
     }
   }
 
-  lastButtonState = raw_sw_val;
+  // --- 2. State Machine Transitions ---
+  unsigned long elapsed = now - stateStartTime;
 
-  // 3. Draw OLED Screens
+  switch (currentState) {
+    case STATE_IDLE:
+      if (newPressEvent) {
+        enterState(STATE_SELF_TEST);
+      }
+      break;
+
+    case STATE_SELF_TEST:
+      if (elapsed >= SELF_TEST_MS) {
+        enterState(STATE_WAIT_MEASURE);
+      }
+      break;
+
+    case STATE_WAIT_MEASURE:
+      if (elapsed >= WAIT_MEASURE_MS) {
+        enterState(STATE_MEASURING);
+      }
+      break;
+
+    case STATE_MEASURING:
+      // Blink last dot and play tik-tik-tik every 220ms
+      if (now - lastTickTime >= 220) {
+        lastTickTime = now;
+        blinkToggle = !blinkToggle;
+        if (blinkToggle) {
+          playSyncTick();
+        }
+      }
+
+      if (elapsed >= MEASURE_TICK_MS) {
+        if (longPressTriggered) {
+          enterState(STATE_SHOW_ERROR);
+        } else {
+          enterState(STATE_SHOW_RESULT);
+        }
+      }
+      break;
+
+    case STATE_SHOW_RESULT:
+      // Show for 30s OR skip ahead to BLE advertise on next button press
+      if (newPressEvent || elapsed >= RESULT_DISPLAY_MS) {
+        enterState(STATE_BLE_SYNC);
+      }
+      break;
+
+    case STATE_SHOW_ERROR:
+      // Show E01 for 30s OR dismiss on next button press
+      if (newPressEvent || elapsed >= RESULT_DISPLAY_MS) {
+        enterState(STATE_IDLE);
+      }
+      break;
+
+    case STATE_BLE_SYNC:
+      // Can be interrupted any time by pressing the button (reading stays saved in queue)
+      if (newPressEvent) {
+        enterState(STATE_IDLE);
+        break;
+      }
+
+      // If a client connected and sent "SYNC", transmit queued data now
+      if (isBleSyncing() && isBleConnected()) {
+        performBleSync();
+        enterState(STATE_IDLE);
+        break;
+      }
+
+      // End advertising window after 10s if not connected
+      if (!isBleConnected() && elapsed >= BLE_ADV_WINDOW_MS) {
+        enterState(STATE_IDLE);
+      }
+      break;
+  }
+
+  // --- 3. Render OLED ---
   u8g2.clearBuffer();
 
-  if (uiState == 0) {
-    u8g2.setFont(u8g2_font_5x7_tf);
-    u8g2.drawStr(0, 7, isBleConnected() ? "[BLE: CONNECTED]" : "[BLE: ADVERTISING]");
-
-    char qText[32];
-    sprintf(qText, "Queue: %d / %d", getQueueCount(), MAX_QUEUE_SIZE);
-    u8g2.drawStr(0, 16, qText);
-    u8g2.drawLine(0, 19, 128, 19);
-
-    const char* menuItems[] = {
-      "Gen High IOP (14d)",
-      "Gen Med IOP (14d)",
-      "Gen Low IOP (14d)",
-      "Clear Queue",
-      "Set Implant ID",
-      "Set Reader ID"
-    };
-
-    int startDraw = (currentSelection >= 4) ? 2 : 0;
-
-    for (int i = startDraw; i < startDraw + 4 && i < TOTAL_MENU_OPTIONS; i++) {
-      int yPos = 30 + ((i - startDraw) * 10);
-
-      if (i == currentSelection) {
-        u8g2.drawBox(0, yPos - 7, 128, 9);
-        u8g2.setDrawColor(0);
-        u8g2.drawStr(5, yPos, menuItems[i]);
-        u8g2.setDrawColor(1);
-      } else {
-        u8g2.drawStr(5, yPos, menuItems[i]);
-      }
+  if (currentState == STATE_IDLE) {
+    // Screen stays blank in IDLE until button press
+  } 
+  else if (currentState == STATE_SELF_TEST) {
+    drawStatusBar(NET_OFF);
+    drawThreeDigitDisplay('8', true, '8', true, '8', true);
+  } 
+  else if (currentState == STATE_WAIT_MEASURE) {
+    drawStatusBar(NET_OFF);
+    drawThreeDigitDisplay(' ', false, ' ', false, ' ', false);
+  } 
+  else if (currentState == STATE_MEASURING) {
+    drawStatusBar(NET_OFF);
+    // Only the last decimal point blinks during tik-tik-tik
+    drawThreeDigitDisplay(' ', false, ' ', false, ' ', blinkToggle);
+  } 
+  else if (currentState == STATE_SHOW_RESULT || currentState == STATE_BLE_SYNC) {
+    NetworkIconState netState = NET_OFF;
+    if (currentState == STATE_BLE_SYNC) {
+      netState = isBleConnected() ? NET_CONNECTED : NET_ADVERTISING;
     }
-  } else if (uiState == 1) {
-    u8g2.setFont(u8g2_font_6x10_tf);
-    u8g2.drawStr(5, 15, "-- SET IMPLANT ID --");
+    drawStatusBar(netState);
 
-    char buf[32];
-    sprintf(buf, "> CORA-%03d <", getImplantNum());
-    u8g2.drawStr(25, 40, buf);
-
-    u8g2.setFont(u8g2_font_5x7_tf);
-    u8g2.drawStr(15, 60, "[Y: Change | SW: Save]");
-  } else if (uiState == 2) {
-    u8g2.setFont(u8g2_font_6x10_tf);
-    u8g2.drawStr(5, 15, "-- SET READER ID --");
-
-    char buf[32];
-    sprintf(buf, "> READ-%03d <", getReaderNum());
-    u8g2.drawStr(25, 40, buf);
-
-    u8g2.setFont(u8g2_font_5x7_tf);
-    u8g2.drawStr(15, 60, "[Y: Change | SW: Save]");
+    // Format IOP float (e.g., 24.6 -> '2', '4.', '6')
+    int tenths = (int)(lastMeasuredIop * 10.0f + 0.5f);
+    char d1 = (tenths >= 100) ? ('0' + (tenths / 100)) : ' ';
+    char d2 = '0' + ((tenths / 10) % 10);
+    char d3 = '0' + (tenths % 10);
+    drawThreeDigitDisplay(d1, false, d2, true, d3, false);
+  } 
+  else if (currentState == STATE_SHOW_ERROR) {
+    drawStatusBar(NET_OFF);
+    drawThreeDigitDisplay('E', false, '0', false, '1', false);
   }
 
   u8g2.sendBuffer();

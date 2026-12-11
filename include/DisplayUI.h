@@ -3,4 +3,3 @@
 
 void uiInit();
 void uiUpdate();
-void uiShowSyncScreen();

@@ -3,18 +3,12 @@
 #include "DisplayUI.h"
 
 void setup() {
-  Serial.begin(115200); //is it used fo the baud rate, this thing about communication?
-  uiInit();
+  Serial.begin(115200);
   bleInit();
+  uiInit();
 }
 
 void loop() {
   bleUpdate();
-
-  if (isBleSyncing() && isBleConnected()) {
-    uiShowSyncScreen();
-    performBleSync();
-  } else {
-    uiUpdate();
-  }
+  uiUpdate();
 }
