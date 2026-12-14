@@ -1,7 +1,8 @@
 #pragma once
 #include <Arduino.h>
 
-float generateSingleReading(int mode = 1);
-void clearQueue();
-int getQueueCount();
+void telemetryInit();
+float generateSingleReading(int sampleIndex);
 String getReading(int index);
+int getQueueCount();
+void clearQueue();

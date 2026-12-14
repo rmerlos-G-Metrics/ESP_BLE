@@ -2,13 +2,11 @@
 #include <Arduino.h>
 
 void bleInit();
-void bleUpdate();
-
+void bleStartAdvertising();
 void bleStartAdvertisingWindow();
 void bleStopAdvertising();
-bool isBleAdvertising();
 bool isBleConnected();
+bool isBleAdvertising();
 bool isBleSyncing();
 void performBleSync();
-
-void updateIdentityCharacteristic();
+void bleUpdate();
