@@ -1,0 +1,51 @@
+direction: right
+
+phone: "Smartphone" {
+  style.fill: "#ffffff"
+  style.stroke: "#343a40"
+  style.stroke-width: 2
+
+  # --- Hardware Layer ---
+  hardware: "Phone Hardware" {
+    style.fill: "#f8f9fa"
+    style.stroke: "#adb5bd"
+
+    ble_chip: "BLE Controller"
+    net_modem: "Wi-Fi / Cellular Modem"
+    storage: "Flash Storage"
+  }
+
+  # --- OS Layer ---
+  os: "Mobile OS (iOS / Android)" {
+    style.fill: "#eef5fc"
+    style.stroke: "#2b5b84"
+
+    ble_stack: "OS Bluetooth Stack & Permissions"
+    net_stack: "OS Network"
+    keystore: "OS Keystore"
+  }
+
+  # --- Application Sandbox ---
+  app: "CORA® Sync (App)" {
+    style.fill: "#fff3cd"
+    style.stroke: "#d97706"
+    style.stroke-width: 2
+
+    ble_manager: "BLE Client Manager"
+    local_buffer: "Encrypted Packet Buffer"
+    cloud_client: "Cloud Sync Client"
+  }
+
+  # --- Internal Flows ---
+  # Hardware <-> OS
+  hardware.ble_chip <-> os.ble_stack
+  hardware.net_modem <-> os.net_stack
+  hardware.storage <-> app.local_buffer
+
+  # OS <-> App
+  os.ble_stack <-> app.ble_manager
+  app.ble_manager -> app.local_buffer
+  app.local_buffer -> app.cloud_client
+  app.cloud_client <-> os.net_stack
+  app.cloud_client <-> os.keystore
+}

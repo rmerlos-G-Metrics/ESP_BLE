@@ -1,0 +1,56 @@
+[DOCUMENT]
+TITLE: Software Development Plan
+VERSION: 0.1
+DATE: 2026-12-10
+METADATA:
+  AUTHOR: Ricardo Merlos Torres
+
+[[SECTION]]
+TITLE: 1. Purpose and Scope
+
+[TEXT]
+STATEMENT: >>>
+This Software Development Plan (SDP) establishes the incremental, iterative development lifecycle, toolchain, and baseline engineering rules for software development at G-Metrics, in alignment with IEC 62304 and IEC 81001-5-1.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: 2. Workflow
+
+[TEXT]
+STATEMENT: >>>
+Development proceeds in the following sequence:
+
+1. Identify and capture user needs as User Scenarios (USC) and Use Cases (UC).
+2. Model the system architecture, trust boundaries, and data flows using D2 (or an equivalent diagram-as-code tool, such as PlantUML).
+3. Perform hazard and threat analyses on the architecture and user scenarios. Security threat modeling shall apply the STRIDE methodology.
+4. Derive verifiable System Requirements (SYS-REQ) and Security Requirements (SEC-REQ) from the outputs of steps 1–3.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: 3. Preliminary Tools, Environment, and Baseline Rules
+
+[TEXT]
+STATEMENT: >>>
+- **Version Control & Configuration Management:** Git
+- **Requirements & Traceability:** StrictDoc
+- **Architecture Modeling:** D2
+- **Development Environment Security:** Developer workstations shall enforce full-disk encryption, SSH key-based repository authentication without password reuse, and regular backups (IEC 81001-5-1, Clause 5.1.2).
+- **Coding / Implementation:** TBD (pending selection)
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: 4. Safety Classification and Review Principle
+
+[TEXT]
+STATEMENT: >>>
+- **Software Safety Classification:** Preliminarily assumed to be Class C until formal risk-based classification and architectural analysis are completed.
+- **Review Gate:** Requirements, threat models, and architectural baselines shall undergo formal review and approval before being baselined for implementation.
+<<<
+
+[[/SECTION]]

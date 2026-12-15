@@ -1,0 +1,227 @@
+[DOCUMENT]
+TITLE: Risk and STRIDE Threat Analysis - CORA BLE
+VERSION: 0.1
+DATE: 2026-12-10
+METADATA:
+  AUTHOR: Ricardo Merlos Torres
+
+[GRAMMAR]
+ELEMENTS:
+- TAG: TEXT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: False
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+- TAG: THR
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: True
+  - TITLE: TITLE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STRIDE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+  RELATIONS:
+  - TYPE: Parent
+- TAG: HAZ
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: True
+  - TITLE: TITLE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+  RELATIONS:
+  - TYPE: Parent
+
+[[SECTION]]
+TITLE: Safety Hazards
+
+[TEXT]
+STATEMENT: >>>
+Software-related safety hazards (``HAZ-*``), including hazards triggered by security threats.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: STRIDE Security Threats
+
+[[SECTION]]
+TITLE: Spoofing
+
+[THR]
+UID: THR-1
+TITLE: Phone impersonation and MAC spoofing during pairing
+STRIDE: Spoofing
+STATEMENT: >>>
+A nearby rogue device connects to the Reader, impersonates the CORA Sync application, or spoofs the Reader's MAC address during pairing to establish an unauthorized link.
+<<<
+
+[THR]
+UID: THR-2
+TITLE: Unauthenticated pairing downgrade via IO Capability spoofing
+STRIDE: Spoofing
+STATEMENT: >>>
+During the BLE Security Manager Pairing Feature Exchange, a rogue central declares NoInputNoOutput capabilities or permissive AuthReq flags to force the Reader's BLE stack into the Just Works model, completing key exchange without visual confirmation.
+<<<
+
+[THR]
+UID: THR-3
+TITLE: Device cloning via extracted bonding keys
+STRIDE: Spoofing
+STATEMENT: >>>
+Long-Term Keys (LTK) or Identity Resolving Keys (IRK) stored in unprotected flash memory are extracted by an attacker with physical access, enabling cloning of the Reader or paired smartphone identity.
+<<<
+
+[THR]
+UID: THR-4
+TITLE: Unencrypted advertisement or beacon replay
+STRIDE: Spoofing
+STATEMENT: >>>
+Commands or sensitive state flags broadcast in BLE advertising packets lack link-layer replay protection, allowing an attacker to record and replay RF signals to spoof device state.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Tampering
+
+[THR]
+UID: THR-5
+TITLE: Cleartext GATT traffic modification
+STRIDE: Tampering
+STATEMENT: >>>
+Leaving ATT/GATT characteristics open without link-layer encryption or authentication allows an attacker within radio range to modify writable control flags or parameters in transit.
+<<<
+
+[THR]
+UID: THR-6
+TITLE: Reconnect counter or nonce reset enabling packet forgery
+STRIDE: Tampering
+STATEMENT: >>>
+A power cycle or reconnection resets link-layer packet counters or application nonces while reusing the same LTK or session key, breaking AES-CCM integrity protection and enabling packet forgery.
+<<<
+
+[THR]
+UID: THR-7
+TITLE: Encryption key-size downgrade (KNOB attack)
+STRIDE: Tampering
+STATEMENT: >>>
+An attacker forces link-layer encryption key negotiation down to 1 byte, allowing brute-force recovery of the session key in real time and injection of modified packets.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Repudiation
+
+[THR]
+UID: THR-8
+TITLE: Unlogged pairing and calibration changes
+STRIDE: Repudiation
+STATEMENT: >>>
+A user or attacker overwrites a pairing bond or pushes new calibration parameters over BLE without leaving a verifiable audit trail on the Reader.
+<<<
+
+[THR]
+UID: THR-9
+TITLE: Untraceable command origin
+STRIDE: Repudiation
+STATEMENT: >>>
+Configuration or state-changing commands over BLE are not bound to a specific paired app instance, making it impossible to determine which device initiated a change.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Information Disclosure
+
+[THR]
+UID: THR-10
+TITLE: Passive sniffing of BLE link-layer measurement traffic
+STRIDE: Information Disclosure
+STATEMENT: >>>
+Passive RF sniffing, legacy pairing weaknesses, or key-size downgrades expose link-layer BLE traffic carrying measurement payloads if link-layer or end-to-end protections fail.
+<<<
+
+[THR]
+UID: THR-11
+TITLE: Physical location tracking via static MAC address
+STRIDE: Information Disclosure
+STATEMENT: >>>
+Advertising a static public MAC address outside the encrypted payload allows third-party BLE scanners to track the user's physical movements across locations.
+<<<
+
+[THR]
+UID: THR-12
+TITLE: Device and firmware fingerprinting via unprotected GATT metadata
+STRIDE: Information Disclosure
+STATEMENT: >>>
+Unauthenticated reads of standard GATT characteristics (such as firmware version, hardware revision, or battery state) expose reconnaissance details that facilitate targeted exploits.
+<<<
+
+[THR]
+UID: THR-13
+TITLE: Plaintext flash extraction of LTK or IRK
+STRIDE: Information Disclosure
+STATEMENT: >>>
+Unprotected flash storage allows an attacker with physical access to dump bonding keys and decrypt past or future link-layer sessions.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Denial of Service
+
+[THR]
+UID: THR-14
+TITLE: Bond hijacking or overwriting legitimate user keys
+STRIDE: Denial of Service
+STATEMENT: >>>
+Allowing a new device to initiate pairing while the Reader is already bonded or without physical confirmation lets an attacker overwrite the legitimate user's LTK and lock them out.
+<<<
+
+[THR]
+UID: THR-15
+TITLE: Connection slot exhaustion and GATT flooding
+STRIDE: Denial of Service
+STATEMENT: >>>
+An attacker holds open an unauthenticated BLE connection to block the legitimate smartphone from connecting, or floods GATT write requests to drain the Reader's battery.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Elevation of Privilege
+
+[THR]
+UID: THR-16
+TITLE: Debug GATT characteristics
+STRIDE: Elevation of Privilege
+STATEMENT: >>>
+Debug GATT characteristics accessible in production allows an attacker within radio range to flash unauthorized firmware or access internal debug functions.
+<<<
+
+[THR]
+UID: THR-17
+TITLE: Missing characteristic-level permissions and unvalidated BLE-to-CPU frames
+STRIDE: Elevation of Privilege
+STATEMENT: >>>
+Permissive GATT write access or unvalidated UART/SPI frame parsing on the main CPU allows an untrusted BLE client or compromised BLE module to trigger privileged microcontroller functions.
+<<<
+
+[[/SECTION]]
+
+[[/SECTION]]

@@ -1,0 +1,38 @@
+direction: right
+
+cloud: "CORA® Cloud" {
+  style.fill: "#ffffff"
+  style.stroke: "#343a40"
+  style.stroke-width: 2
+
+  firewall: "Cloud Firewall" {
+    style.fill: "#fdf2f2"
+    style.stroke: "#d9534f"
+  }
+
+  # --- Compute Node ---
+  droplet: "Droplet (Linux VM)" {
+    style.fill: "#eef5fc"
+    style.stroke: "#2b5b84"
+
+    reverse_proxy: "Reverse Proxy"
+    api_service: "Backend REST API" {
+      style.bold: true
+    }
+
+    reverse_proxy <-> api_service
+  }
+
+  # --- Isolated Data Layer ---
+  vpc: "VPC" {
+    style.fill: "#f8f9fa"
+    style.stroke: "#adb5bd"
+    style.stroke-dash: 4
+
+    managed_db: "PostgreSQL\n(Measurements, Calibration, etc.)"
+  }
+
+  # --- Internal Flows ---
+  firewall <-> droplet.reverse_proxy
+  droplet.api_service <-> vpc.managed_db
+}

@@ -1,0 +1,11 @@
+{
+  "header": {
+    "v": 1,
+    "msg_id": 8822,
+    "reader_uid": "a9560992d3242000"
+  },
+  "payload": {
+    "sensor_uid": "FF0F355810",
+    "current_cal_crc": null
+  }
+}

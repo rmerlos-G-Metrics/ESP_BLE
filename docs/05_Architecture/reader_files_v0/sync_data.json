@@ -1,0 +1,60 @@
+{
+  "header": {
+    "v": 1,
+    "msg_id": 8821,
+    "batch_seq": 0,
+    "reader_uid": "a9560992d3242000",
+    "range": [1042, 1044]
+  },
+  "payload": {
+    "session": {
+      "fw": "1.1.1",
+      "bat_mv": 3850,
+      "amb_p_pa": 102322.03,
+      "amb_t_c": 24.7,
+      "cal_crc": "A77055D1",
+      "reader_errs": []
+    },
+    "records": [
+      {
+        "id": 1042,
+        "sensor_uid": "52cf6861",
+        "ts_ms": 1793869778213,
+        "st": 0,
+        "ok_n": 30,
+        "dt_ms": 982,
+        "p_raw": 6544482,
+        "p_var": 0,
+        "t_raw": 37636,
+        "t_var": 0,
+        "rf_pct": 100.0,
+        "pll_v": 1.8269,
+        "p_mmhg": 13.5
+      },
+      {
+        "id": 1043,
+        "sensor_uid": "52cf6861",
+        "ts_ms": 1793869779195,
+        "st": 3,
+        "ok_n": 22,
+        "dt_ms": 980,
+        "p_raw": 6544510,
+        "p_var": 14,
+        "t_raw": 37638,
+        "t_var": 2,
+        "rf_pct": 92.5,
+        "pll_v": 1.8253,
+        "p_mmhg": 13.6
+      },
+      {
+        "id": 1044,
+        "sensor_uid": "52cf6861",
+        "ts_ms": 1793869780175,
+        "st": 2,
+        "ok_n": 0,
+        "rf_pct": 85.0,
+        "pll_v": 1.8240
+      }
+    ]
+  }
+}

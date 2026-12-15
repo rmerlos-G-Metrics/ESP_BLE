@@ -1,0 +1,59 @@
+direction: right
+
+reader: "CORA® Reader" {
+  style.fill: "#ffffff"
+  style.stroke: "#343a40"
+  style.stroke-width: 2
+
+  # --- Power & Control ---
+  charging_unit: "Charging Unit"
+  power_supply: "Power Supply"
+
+  cpu: "CPU" {
+    style.bold: true
+  }
+
+  display: "Display"
+
+  # --- RF / Telemetry Chain ---
+  transceiver: "Transceiver"
+  demodulator: "Demodulator"
+  antenna: "Antenna"
+
+  # --- Peripherals ---
+  peripherals: "Peripherals" {
+    style.fill: "#f8f9fa"
+    style.stroke: "#adb5bd"
+
+    ble_module: "BLE Module" {
+      style.fill: "#fff3cd"
+      style.stroke: "#d97706"
+      style.stroke-width: 3
+      style.bold: true
+    }
+
+    buzzer: "Buzzer"
+    pressure_sensor: "Pressure Sensor"
+    usb_interface: "USB Interface\n(Programming)"
+    reset_generator: "Reset Generator\n(Programming)"
+    status_leds: "Status LEDs"
+  }
+
+  # --- Schematic Connections ---
+  # Power & Charging
+  charging_unit <-> cpu
+  power_supply <-> cpu
+  power_supply -> peripherals
+  power_supply -> transceiver
+  charging_unit -> transceiver
+
+  # UI & Peripherals
+  cpu <-> display
+  cpu <-> peripherals
+
+  # RF / Demodulation Chain
+  antenna <-> transceiver
+  transceiver -> demodulator
+  transceiver <-> cpu
+  demodulator <-> cpu
+}

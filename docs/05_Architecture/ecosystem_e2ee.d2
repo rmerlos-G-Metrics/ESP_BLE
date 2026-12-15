@@ -1,0 +1,147 @@
+direction: right
+
+# --- Trust Boundary 1: Implant ---
+implant: "Implanted Sensor" {
+  shape: oval
+  style.fill: "#f8f9fa"
+  style.stroke: "#6c757d"
+}
+
+# --- Trust Boundary 2: Reader Hardware ---
+reader: "TB-2: CORA® Reader" {
+  style.fill: "#ffffff"
+  style.stroke: "#2b5b84"
+  style.stroke-width: 2
+
+  charging_unit: "Charging Unit"
+  power_supply: "Power Supply"
+  cpu: "CPU\n(E2EE & Sig Verify)" {
+    style.bold: true
+  }
+  display: "Display"
+  transceiver: "Transceiver"
+  demodulator: "Demodulator"
+  antenna: "Antenna"
+
+  peripherals: "Peripherals & Interfaces" {
+    style.fill: "#f8f9fa"
+    style.stroke: "#adb5bd"
+
+    ble_module: "BLE Module" {
+      style.fill: "#fff3cd"
+      style.stroke: "#d97706"
+      style.stroke-width: 3
+      style.bold: true
+    }
+
+    buzzer: "Buzzer"
+    pressure_sensor: "Pressure Sensor"
+    status_leds: "Status LEDs"
+
+    # --- Nested Trust Boundary for Service/Reset Interfaces ---
+    tb_2a: "TB-2a: Service & Reset Boundary" {
+      style.fill: "#ffffff"
+      style.stroke: "#adb5bd"
+      style.stroke-dash: 4
+
+      usb_interface: "USB Interface\n(Programming)"
+      reset_generator: "Reset Generator\n(Programming)"
+    }
+  }
+
+  charging_unit <-> cpu
+  power_supply <-> cpu
+  power_supply -> peripherals
+  power_supply -> transceiver
+  charging_unit -> transceiver
+  cpu <-> display
+  cpu <-> peripherals
+  antenna <-> transceiver
+  transceiver -> demodulator
+  transceiver <-> cpu
+  demodulator <-> cpu
+}
+
+# --- Trust Boundary 3: "Untrusted" Smartphone ---
+phone: "TB-3: Smartphone (Gateway)" {
+  style.fill: "#ffffff"
+  style.stroke: "#d9534f"
+  style.stroke-dash: 5
+  style.stroke-width: 2
+
+  hardware: "Phone Hardware" {
+    style.fill: "#f8f9fa"
+    style.stroke: "#adb5bd"
+    ble_chip: "BLE Controller"
+    net_modem: "Wi-Fi / Cellular Modem"
+    storage: "Flash Storage"
+  }
+
+  os: "Mobile OS (iOS / Android)" {
+    style.fill: "#eef5fc"
+    style.stroke: "#2b5b84"
+    ble_stack: "OS Bluetooth Stack"
+    net_stack: "OS Network / TLS"
+    keystore: "OS Keystore"
+  }
+
+  app: "TB-3a: CORA® Sync (App Sandbox)" {
+    style.fill: "#fff3cd"
+    style.stroke: "#d97706"
+    ble_manager: "BLE Client Manager"
+    local_buffer: "Encrypted Packet Buffer"
+    cloud_client: "Cloud Sync Client"
+  }
+
+  hardware.ble_chip <-> os.ble_stack
+  hardware.net_modem <-> os.net_stack
+  hardware.storage <-> app.local_buffer
+  os.ble_stack <-> app.ble_manager
+  app.ble_manager -> app.local_buffer
+  app.local_buffer -> app.cloud_client
+  app.cloud_client <-> os.net_stack
+  app.cloud_client <-> os.keystore
+}
+
+# --- Trust Boundary 4: Cloud Infrastructure ---
+cloud: "TB-4: CORA® Cloud" {
+  style.fill: "#ffffff"
+  style.stroke: "#2b5b84"
+  style.stroke-width: 2
+
+  firewall: "Cloud Firewall" {
+    style.fill: "#fdf2f2"
+    style.stroke: "#d9534f"
+  }
+
+  droplet: "Droplet (Linux VM)" {
+    style.fill: "#eef5fc"
+    style.stroke: "#2b5b84"
+    reverse_proxy: "Reverse Proxy"
+    api_service: "Backend REST API\n(Decrypt & Sign Cal)" {
+      style.bold: true
+    }
+    reverse_proxy <-> api_service
+  }
+
+  vpc: "TB-4a: Private VPC" {
+    style.fill: "#f8f9fa"
+    style.stroke: "#adb5bd"
+    style.stroke-dash: 4
+    managed_db: "PostgreSQL\n(Measurements, Calibration)"
+  }
+
+  firewall <-> droplet.reverse_proxy
+  droplet.api_service <-> vpc.managed_db
+}
+
+# --- Cross-Boundary Data Flows ---
+implant <-> reader.antenna: "Inductive Link"
+reader.peripherals.ble_module <-> phone.hardware.ble_chip: "BLE (Data)" {
+  style.stroke: "#d97706"
+  style.stroke-width: 2
+}
+phone.hardware.net_modem <-> cloud.firewall: "HTTPS / mTLS" {
+  style.stroke: "#2b5b84"
+  style.stroke-width: 2
+}

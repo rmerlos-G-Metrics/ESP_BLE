@@ -1,0 +1,121 @@
+[DOCUMENT]
+TITLE: User Scenation and Use Cases - CORA BLE
+VERSION: 0.1
+DATE: 2026-12-10
+METADATA:
+  AUTHOR: Ricardo Merlos Torres
+
+[GRAMMAR]
+ELEMENTS:
+- TAG: TEXT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: False
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+- TAG: USC
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: True
+  - TITLE: TITLE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: USERGROUP
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+  RELATIONS:
+  - TYPE: Parent
+- TAG: UC
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: True
+  - TITLE: TITLE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+  RELATIONS:
+  - TYPE: Parent
+
+[[SECTION]]
+TITLE: User Scenarios
+
+[USC]
+UID: USC-1
+TITLE: Patient measures IOP manually
+USERGROUP: Patients, Patient's assistance
+STATEMENT: >>>
+Patients wants to read out IOP from his own sensor implant(s).
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Use Cases
+
+[[SECTION]]
+TITLE: Manual Measurements with Known Sensor
+
+[UC]
+UID: UC-1
+TITLE: Manual measurements with known sensor - ok
+STATEMENT: >>>
+This case describes successful manual measurement of IOP with a known implant.\br
+After measurement is completed, communication with Telemedical Application is done if the last communication is 8
+hours ago.
+In case this is not successful, this must be checked in the error log of the reader device: [E02 – and text with reason
+entry in error log]
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: USC-1
+
+[UC]
+UID: UC-2
+TITLE: Manual Measurements known sensor - sensor cannot be detected
+STATEMENT: >>>
+This case describes manual measurement of IOP with a known implant where implant cannot be detected.
+After measurement is completed, communication with Telemedical Application is done if the last communication is 8
+hours ago. In case this is not successful, this must be checked in the error log of the reader device: [E02 – and text
+with reason entry in error log]
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: USC-1
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Manual Measurements with unknown sensor
+
+[UC]
+UID: UC-12
+TITLE: Manual Measurements - successful with unknown sensor
+STATEMENT: >>>
+This case describes successful manual measurement of IOP with a unknown implant when calibration data can
+successfully be retrieved
+Use Case is detected by software: no calibration data can be found for sensor on device.
+Details for implementation:
+Software must store new calibration data (Reader device must save the calibration data, all empty offset values
+saved as “0”) and then calculate measurement with calibration data.
+30s after measurement reader sends measuring data to telemedical platform.
+After measurement is completed, communication with Telemedical Application is done only, if the last
+communication is 8 hours ago.
+In case this is not successfull, this must be checked in the error log of the reader device: [E02 – and text with reason
+entry in error log]
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: USC-1
+
+[[/SECTION]]
+
+[[/SECTION]]
